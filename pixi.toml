@@ -1,4 +1,4 @@
-[project]
+[workspace]
 name = "openfold"
 version = "2.2.0"
 description = "A PyTorch reimplementation of DeepMind's AlphaFold 2"
