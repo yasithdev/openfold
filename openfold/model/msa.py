@@ -35,6 +35,12 @@ from openfold.utils.tensor_utils import (
 )
 
 
+
+@torch.jit.ignore
+def _is_exporting() -> bool:
+    """torch.onnx.is_in_onnx_export is not scriptable; keep it out of TorchScript."""
+    return torch.onnx.is_in_onnx_export() or is_fx_tracing()
+
 class MSAAttention(nn.Module):
     def __init__(
         self,
@@ -137,7 +143,7 @@ class MSAAttention(nn.Module):
         mask: Optional[torch.Tensor],
         inplace_safe: bool = False,
         use_cuequivariance_attention: bool = False,
-        chunk_size: int = 256
+        chunk_size: Optional[int] = 256
     ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]: 
 
         if mask is None:
@@ -158,7 +164,7 @@ class MSAAttention(nn.Module):
             self.layer_norm_z is not None and       # benefit of
             self.linear_z is not None               # TorchScript
         ):
-            if torch.onnx.is_in_onnx_export() or is_fx_tracing():
+            if _is_exporting():
                 inplace_safe = False
                 chunk_size = None
 
@@ -264,10 +270,11 @@ class MSAAttention(nn.Module):
                 
         """
         if(_chunk_logits is not None):
+            checkpoint_chunks = _checkpoint_chunks if _checkpoint_chunks is not None else False
             return self._chunked_msa_attn(
-                m=m, z=z, mask=mask, 
-                chunk_logits=_chunk_logits, 
-                checkpoint=_checkpoint_chunks,
+                m=m, z=z, mask=mask,
+                chunk_logits=_chunk_logits,
+                checkpoint=checkpoint_chunks,
                 inplace_safe=inplace_safe,
             )
         

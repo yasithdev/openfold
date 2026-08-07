@@ -15,7 +15,7 @@
 # limitations under the License.
 import importlib
 import math
-from typing import Optional, Callable, List, Tuple
+from typing import Final, Optional, Callable, List, Tuple
 import numpy as np
 import torch
 import torch.nn as nn
@@ -41,18 +41,22 @@ if cueq_is_installed:
     )
     from cuequivariance_torch.primitives.triangle import triangle_attention
 
-    def cueq_would_fall_back(n_token: int, hidden_dim: int, dtype: torch.dtype):
-        # for q_x, dimension -2 is the context length
-        if n_token <= CUEQ_TRIATTN_FALLBACK_THRESHOLD:
+
+@torch.jit.ignore
+def cueq_would_fall_back(n_token: int, hidden_dim: int, dtype: torch.dtype) -> bool:
+    if not cueq_is_installed:
+        return True
+    # for q_x, dimension -2 is the context length
+    if n_token <= CUEQ_TRIATTN_FALLBACK_THRESHOLD:
+        return True
+    if dtype == torch.float32:
+        if hidden_dim > 32 or hidden_dim % 4 != 0:
             return True
-        if dtype == torch.float32:
-            if hidden_dim > 32 or hidden_dim % 4 != 0:
-                return True
-        else:
-            # float16, bfloat16
-            if hidden_dim > 128 or hidden_dim % 8 != 0:
-                return True
-        return False
+    else:
+        # float16, bfloat16
+        if hidden_dim > 128 or hidden_dim % 8 != 0:
+            return True
+    return False
 
 from openfold.utils.checkpointing import get_checkpoint_fn
 from openfold.utils.kernel.attention_core import attention_core
@@ -65,6 +69,20 @@ from openfold.utils.tensor_utils import (
 
 DEFAULT_LMA_Q_CHUNK_SIZE = 1024
 DEFAULT_LMA_KV_CHUNK_SIZE = 4096
+
+
+@torch.jit.ignore
+def _deepspeed_is_initialized() -> bool:
+    return deepspeed_is_installed and deepspeed.comm.comm.is_initialized()
+
+
+@torch.jit.ignore
+def _require_cueq() -> None:
+    if not cueq_is_installed:
+        raise ValueError(
+            "Running with `use_cuequivariance_attention` but package is not "
+            "installed. See documentation for installation instructions."
+        )
 
 
 def _prod(nums):
@@ -207,19 +225,16 @@ class Linear(nn.Linear):
 
     def forward(self, input: torch.Tensor) -> torch.Tensor:
         d = input.dtype
-        deepspeed_is_initialized = (
-                deepspeed_is_installed and
-                deepspeed.comm.comm.is_initialized()
-        )
+        deepspeed_is_initialized = _deepspeed_is_initialized()
         if self.precision is not None:
-            with torch.cuda.amp.autocast(enabled=False):
+            with torch.amp.autocast(input.device.type, enabled=False):
                 bias = self.bias.to(dtype=self.precision) if self.bias is not None else None
                 return nn.functional.linear(input.to(dtype=self.precision),
                                             self.weight.to(dtype=self.precision),
                                             bias).to(dtype=d)
 
         if d is torch.bfloat16 and not deepspeed_is_initialized:
-            with torch.amp.autocast('cuda', enabled=False):
+            with torch.amp.autocast(input.device.type, enabled=False):
                 bias = self.bias.to(dtype=d) if self.bias is not None else None
                 return nn.functional.linear(input, self.weight.to(dtype=d), bias)
 
@@ -238,12 +253,9 @@ class LayerNorm(nn.Module):
 
     def forward(self, x): 
         d = x.dtype
-        deepspeed_is_initialized = (
-            deepspeed_is_installed and 
-            deepspeed.comm.comm.is_initialized()
-        )
+        deepspeed_is_initialized = _deepspeed_is_initialized()
         if d is torch.bfloat16 and not deepspeed_is_initialized:
-            with torch.amp.autocast('cuda', enabled=False):
+            with torch.amp.autocast(x.device.type, enabled=False):
                 out = nn.functional.layer_norm(
                     x, 
                     self.c_in, 
@@ -270,12 +282,9 @@ def softmax_no_cast(t: torch.Tensor, dim: int = -1) -> torch.Tensor:
         type bfloat16
     """
     d = t.dtype
-    deepspeed_is_initialized = (
-        deepspeed_is_installed and 
-        deepspeed.comm.comm.is_initialized()
-    )
+    deepspeed_is_initialized = _deepspeed_is_initialized()
     if d is torch.bfloat16 and not deepspeed_is_initialized:
-        with torch.amp.autocast('cuda', enabled=False):
+        with torch.amp.autocast(t.device.type, enabled=False):
             s = torch.nn.functional.softmax(t, dim=dim)
     else:
         s = torch.nn.functional.softmax(t, dim=dim)
@@ -561,11 +570,7 @@ class Attention(nn.Module):
         
         # cuequivariance kernel takes precedence over use_deepspeed_evo_attention
         if use_cuequivariance_attention:
-            if not cueq_is_installed:
-                raise ValueError(
-                    "Running with `use_cuequivariance_attention` but package is not "
-                    "installed. See documentation for installation instructions."
-                )
+            _require_cueq()
             o = _cuequivariance_attn(q, k, v, biases[1], biases[0])
         elif use_memory_efficient_kernel:
             if len(biases) > 2:
@@ -573,7 +578,9 @@ class Attention(nn.Module):
                     "If use_memory_efficient_kernel is True, you may only "
                     "provide up to two bias terms"
                 )
-            o = attention_core(q, k, v, *((biases + [None] * 2)[:2]))
+            bias_1 = biases[0] if len(biases) > 0 else None
+            bias_2 = biases[1] if len(biases) > 1 else None
+            o = attention_core(q, k, v, bias_1, bias_2)
             o = o.transpose(-2, -3)
         elif use_deepspeed_evo_attention:
             if len(biases) > 2:
@@ -590,6 +597,7 @@ class Attention(nn.Module):
             o = _lma(q, k, v, biases, lma_q_chunk_size, lma_kv_chunk_size)
             o = o.transpose(-2, -3)
         elif use_flash:
+            assert flash_mask is not None
             o = _flash_attn(q, k, v, flash_mask)
         else:
             o = _attention(q, k, v, biases)
@@ -601,6 +609,9 @@ class Attention(nn.Module):
 
 
 class GlobalAttention(nn.Module):
+    lma_q_chunk_size: Final[int] = DEFAULT_LMA_Q_CHUNK_SIZE
+    lma_kv_chunk_size: Final[int] = DEFAULT_LMA_KV_CHUNK_SIZE
+
     def __init__(self, c_in, c_hidden, no_heads, inf, eps):
         super(GlobalAttention, self).__init__()
 
@@ -654,7 +665,7 @@ class GlobalAttention(nn.Module):
                 k.transpose(-1, -2),  # [*, N_res, C_hidden, N_seq]
             )
             a += bias
-            a = softmax_no_cast(a)
+            a = softmax_no_cast(a, -1)
 
             # [*, N_res, H, C_hidden]
             o = torch.matmul(
@@ -663,12 +674,12 @@ class GlobalAttention(nn.Module):
             )
         else:
             o = _lma(
-                q, 
-                k, 
-                v, 
-                [bias], 
-                DEFAULT_LMA_Q_CHUNK_SIZE, 
-                DEFAULT_LMA_KV_CHUNK_SIZE
+                q,
+                k,
+                v,
+                [bias],
+                self.lma_q_chunk_size,
+                self.lma_kv_chunk_size,
             )
 
         # [*, N_res, N_seq, C_hidden]

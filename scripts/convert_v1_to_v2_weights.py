@@ -55,7 +55,7 @@ def convert_v1_to_v2_weights(args):
         model_output_path = args.output_ckpt_path
         model_file = checkpoint_path
 
-    model_dict = torch.load(model_file, map_location=torch.device('cpu'))
+    model_dict = torch.load(model_file, map_location=torch.device('cpu'), weights_only=False)
     model_dict[state_dict_key] = convert_deprecated_v1_keys(
         model_dict[state_dict_key])
 
@@ -74,7 +74,7 @@ def convert_v1_to_v2_weights(args):
             model_output_path, os.path.basename(model_file))
 
         for optim_file in optim_files:
-            optim_dict = torch.load(optim_file)
+            optim_dict = torch.load(optim_file, weights_only=False)
             new_optim_dict = optim_dict.copy()
             new_optim_dict['optimizer_state_dict']['param_slice_mappings'][0] = convert_deprecated_v1_keys(
                 optim_dict['optimizer_state_dict']['param_slice_mappings'][0])

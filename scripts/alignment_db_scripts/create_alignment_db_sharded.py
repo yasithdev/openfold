@@ -143,7 +143,10 @@ def main(args):
 
     # get all chain dirs in alignment_dir
     print("Getting chain directories...")
-    all_chain_dirs = sorted([f for f in tqdm(alignment_dir.iterdir())])
+    all_chain_dirs = sorted([f for f in tqdm(alignment_dir.iterdir()) if f.is_dir()])
+    n_skipped = sum(1 for f in alignment_dir.iterdir() if not f.is_dir())
+    if n_skipped:
+        print(f"Skipping {n_skipped} non-directory entries in {alignment_dir}")
 
     # split chain dirs into n_shards sublists
     chain_dir_shards = split_file_list(all_chain_dirs, n_shards)

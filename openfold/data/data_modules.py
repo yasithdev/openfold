@@ -116,7 +116,10 @@ class OpenFoldSingleDataset(torch.utils.data.Dataset):
         if alignment_index is not None:
             self._chain_ids = list(alignment_index.keys())
         else:
-            self._chain_ids = list(os.listdir(alignment_dir))
+            self._chain_ids = [
+                c for c in os.listdir(alignment_dir)
+                if os.path.isdir(os.path.join(alignment_dir, c))
+            ]
 
         if filter_path is not None:
             with open(filter_path, "r") as f:
@@ -553,8 +556,20 @@ class OpenFoldDataset(torch.utils.data.Dataset):
         self.generator = generator
 
         self._samples = [self.looped_samples(i) for i in range(len(self.datasets))]
+
         if _roll_at_init:
             self.reroll()
+
+    def __getstate__(self):
+        # Generators can't be pickled, so "spawn" workers can't receive them.
+        # Only reroll() consumes them, and that runs on the main process.
+        state = self.__dict__.copy()
+        state["_samples"] = None
+        return state
+
+    def __setstate__(self, state):
+        self.__dict__.update(state)
+        self._samples = [self.looped_samples(i) for i in range(len(self.datasets))]
 
     @staticmethod
     def deterministic_train_filter(
@@ -618,6 +633,10 @@ class OpenFoldDataset(torch.utils.data.Dataset):
             for _ in range(max_cache_len):
                 candidate_idx = next(idx_iter)
                 chain_id = dataset.idx_to_chain_id(candidate_idx)
+                if chain_data_cache is None:
+                    weights.append([0., 1.])
+                    idx.append(candidate_idx)
+                    continue
                 chain_data_cache_entry = chain_data_cache[chain_id]
                 if not self.deterministic_train_filter(chain_data_cache_entry):
                     continue
@@ -633,7 +652,7 @@ class OpenFoldDataset(torch.utils.data.Dataset):
                 num_samples=1,
                 generator=self.generator,
             )
-            samples = samples.squeeze()
+            samples = samples.squeeze(-1)
 
             cache = [i for i, s in zip(idx, samples) if s]
 
@@ -745,7 +764,7 @@ class OpenFoldMultimerDataset(OpenFoldDataset):
                 num_samples=1,
                 generator=self.generator,
             )
-            samples = samples.squeeze()
+            samples = samples.squeeze(-1)
 
             cache = [i for i, s in zip(idx, samples) if s]
 
@@ -1085,8 +1104,8 @@ class OpenFoldMultimerDataModule(OpenFoldDataModule):
         self.training_mode = self.train_data_dir is not None
         self.val_mmcif_data_cache_path = val_mmcif_data_cache_path
 
-    def setup(self, setup=None):
-        # Most of the arguments are the same for the three datasets 
+    def setup(self, stage=None):
+        # Most of the arguments are the same for the three datasets
         dataset_gen = partial(OpenFoldSingleMultimerDataset,
                               template_mmcif_dir=self.template_mmcif_dir,
                               max_template_date=self.max_template_date,

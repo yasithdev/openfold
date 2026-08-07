@@ -60,7 +60,7 @@ def transfer(of_dict, af_weight_template):
 
 
 def main(args):
-    d = torch.load(args.of_pt_path)
+    d = torch.load(args.of_pt_path, weights_only=False)
 
     config = model_config(args.config_preset)
     model = AlphaFold(config)

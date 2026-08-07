@@ -177,5 +177,5 @@ class Rigid3Array:
         )
         return cls(rotation, translation)
 
-    def cuda(self) -> Rigid3Array:
-        return Rigid3Array.from_tensor_4x4(self.to_tensor_4x4().cuda())
+    def cuda(self, device="cuda") -> Rigid3Array:
+        return Rigid3Array.from_tensor_4x4(self.to_tensor_4x4().to(device))

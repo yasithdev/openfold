@@ -44,8 +44,9 @@ def softmax_cross_entropy(logits, labels):
 
 def sigmoid_cross_entropy(logits, labels):
     logits_dtype = logits.dtype
-    logits = logits.double()
-    labels = labels.double()
+    precision = torch.float32 if logits.device.type == "mps" else torch.float64
+    logits = logits.to(precision)
+    labels = labels.to(precision)
     log_p = torch.nn.functional.logsigmoid(logits)
     # log_p = torch.log(torch.sigmoid(logits))
     log_not_p = torch.nn.functional.logsigmoid(-1 * logits)
@@ -1327,7 +1328,7 @@ def find_structural_violations_np(
 
     out = find_structural_violations(batch, atom14_pred_positions, **config)
 
-    to_np = lambda x: np.array(x)
+    to_np = lambda x: x.detach().cpu().numpy() if torch.is_tensor(x) else np.asarray(x)
     np_out = tensor_tree_map(to_np, out)
 
     return np_out
@@ -1425,7 +1426,7 @@ def compute_violation_metrics_np(
 
     out = compute_violation_metrics(batch, atom14_pred_positions, violations)
 
-    to_np = lambda x: np.array(x)
+    to_np = lambda x: x.detach().cpu().numpy() if torch.is_tensor(x) else np.asarray(x)
     return tree_map(to_np, out, torch.Tensor)
 
 

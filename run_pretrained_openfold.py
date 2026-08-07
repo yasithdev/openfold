@@ -348,10 +348,10 @@ def main(args):
 
             # Toss out the recycling dimensions --- we don't need them anymore
             processed_feature_dict = tensor_tree_map(
-                lambda x: np.array(x[..., -1].cpu()),
+                lambda x: x[..., -1].cpu().numpy(),
                 processed_feature_dict
             )
-            out = tensor_tree_map(lambda x: np.array(x.cpu()), out)
+            out = tensor_tree_map(lambda x: x.cpu().numpy(), out)
 
             unrelaxed_protein = prep_output(
                 out,

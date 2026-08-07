@@ -31,6 +31,10 @@ def skip_unless_cueq_installed():
     cueq_is_installed = importlib.util.find_spec("cuequivariance_torch") is not None
     return unittest.skipUnless(cueq_is_installed, "Requires cuEquivariance")
 
+def skip_unless_cuda():
+    return unittest.skipUnless(torch.cuda.is_available(), "Requires a CUDA device")
+
+
 def skip_unless_flash_attn_installed():
     fa_is_installed = importlib.util.find_spec("flash_attn") is not None
     return unittest.skipUnless(fa_is_installed, "Requires Flash Attention")

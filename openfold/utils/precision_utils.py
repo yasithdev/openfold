@@ -67,9 +67,13 @@ class PrecisionWrapper(torch.nn.Module):
 def wrap_for_precision(model, precision):
     return PrecisionWrapper(model, precision)
 
-def is_fp16_enabled():
+def is_fp16_enabled(device_type: str = None):
     # Autocast world
-    fp16_enabled = torch.get_autocast_gpu_dtype() == torch.float16
+    if device_type is None:
+        device_type = "cuda" if torch.cuda.is_available() else (
+            "mps" if torch.backends.mps.is_available() else "cpu"
+        )
+    fp16_enabled = torch.get_autocast_dtype(device_type) == torch.float16
     fp16_enabled = fp16_enabled and torch.is_autocast_enabled()
 
     return fp16_enabled

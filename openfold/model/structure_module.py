@@ -36,6 +36,7 @@ from openfold.utils.feats import (
     frames_and_literature_positions_to_atom14_pos,
     torsion_angles_to_frames,
 )
+from openfold.utils.kernel.attention_core import load_attn_core_inplace_cuda
 from openfold.utils.precision_utils import is_fp16_enabled
 from openfold.utils.rigid_utils import Rotation, Rigid
 from openfold.utils.tensor_utils import (
@@ -44,7 +45,7 @@ from openfold.utils.tensor_utils import (
     flatten_final_dims,
 )
 
-attn_core_inplace_cuda = importlib.import_module("attn_core_inplace_cuda")
+
 
 
 class AngleResnetBlock(nn.Module):
@@ -386,7 +387,7 @@ class InvariantPointAttention(nn.Module):
 
         # [*, H, N_res, N_res]
         if (is_fp16_enabled()):
-            with torch.cuda.amp.autocast(enabled=False):
+            with torch.amp.autocast(q.device.type, enabled=False):
                 a = torch.matmul(
                     permute_final_dims(q.float(), (1, 0, 2)),  # [*, H, N_res, C_hidden]
                     permute_final_dims(k.float(), (1, 2, 0)),  # [*, H, C_hidden, N_res]
@@ -437,7 +438,7 @@ class InvariantPointAttention(nn.Module):
             del pt_att
             a += square_mask.unsqueeze(-3)
             # in-place softmax
-            attn_core_inplace_cuda.forward_(
+            load_attn_core_inplace_cuda().forward_(
                 a,
                 reduce(mul, a.shape[:-1]),
                 a.shape[-1],

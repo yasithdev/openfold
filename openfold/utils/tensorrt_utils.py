@@ -18,8 +18,6 @@ import os
 
 import torch
 
-from .tensorrt_lazy_compiler import trt_compile
-
 logger = logging.getLogger("trt_compile")
 logger.setLevel(level=logging.INFO)
 
@@ -27,6 +25,8 @@ logger.setLevel(level=logging.INFO)
 def instrument_with_trt_compile(model, config):
     if config.trt.mode is None:
         return
+
+    from .tensorrt_lazy_compiler import trt_compile
 
     if (
         config.globals.use_cuequivariance_attention

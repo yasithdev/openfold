@@ -161,7 +161,7 @@ class DistogramHead(nn.Module):
     
     def forward(self, z): 
         if(is_fp16_enabled()):
-            with torch.cuda.amp.autocast(enabled=False):
+            with torch.amp.autocast(z.device.type, enabled=False):
                 return self._forward(z.float())
         else:
             return self._forward(z)

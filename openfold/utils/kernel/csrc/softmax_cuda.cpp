@@ -16,29 +16,33 @@
 
 #include <torch/extension.h>
 
-void attn_softmax_inplace_forward_(
-    at::Tensor input, 
-    long long rows, int cols
-);
+#ifdef WITH_CUDA
+void attn_softmax_inplace_forward_(at::Tensor, long long, int);
 void attn_softmax_inplace_backward_(
-    at::Tensor output, 
-    at::Tensor d_ov,
-    at::Tensor values,
-    long long rows, 
-    int cols_output,
-    int cols_values
-);
+    at::Tensor, at::Tensor, at::Tensor, long long, int, int);
+#endif
+void attn_softmax_inplace_forward_aten_(at::Tensor, long long, int);
+void attn_softmax_inplace_backward_aten_(
+    at::Tensor, at::Tensor, at::Tensor, long long, int, int);
 
 
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
-    m.def(
-        "forward_", 
-        &attn_softmax_inplace_forward_, 
-        "Softmax forward (CUDA)"
-    );
-    m.def(
-        "backward_", 
-        &attn_softmax_inplace_backward_, 
-        "Softmax backward (CUDA)"
-    );
+    m.def("forward_", [](at::Tensor input, long long rows, int cols) {
+#ifdef WITH_CUDA
+        if (input.is_cuda())
+            return attn_softmax_inplace_forward_(input, rows, cols);
+#endif
+        attn_softmax_inplace_forward_aten_(input, rows, cols);
+    }, "Softmax forward (in-place)");
+
+    m.def("backward_", [](at::Tensor output, at::Tensor d_ov, at::Tensor values,
+                          long long rows, int cols_output, int cols_values) {
+#ifdef WITH_CUDA
+        if (output.is_cuda())
+            return attn_softmax_inplace_backward_(
+                output, d_ov, values, rows, cols_output, cols_values);
+#endif
+        attn_softmax_inplace_backward_aten_(
+            output, d_ov, values, rows, cols_output, cols_values);
+    }, "Softmax backward (in-place)");
 }

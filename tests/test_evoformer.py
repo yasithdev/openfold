@@ -221,6 +221,7 @@ class TestEvoformerStack(unittest.TestCase):
         compare_utils.assert_max_abs_diff_small(out_gt_pair, out_repro_pair, consts.eps)
 
 
+@compare_utils.skip_unless_cuda()
 class TestExtraMSAStack(unittest.TestCase):
     def test_shape(self):
         batch_size = 2

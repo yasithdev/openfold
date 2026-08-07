@@ -12,12 +12,41 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 import importlib
-from functools import reduce
+import os
+from functools import lru_cache, reduce
 from operator import mul
 
 import torch
 
-attn_core_inplace_cuda = importlib.import_module("attn_core_inplace_cuda")
+
+@lru_cache(maxsize=1)
+def load_attn_core_inplace_cuda():
+    """Return the fused attention kernel, building it from source on first use.
+
+    Needs ninja, plus nvcc for CUDA. Pre-build with scripts/build_kernels.py.
+    """
+    try:
+        return importlib.import_module("attn_core_inplace_cuda")
+    except ImportError:
+        pass
+
+    from torch.utils.cpp_extension import load
+
+    csrc = os.path.join(os.path.dirname(os.path.abspath(__file__)), "csrc")
+    cuda = torch.cuda.is_available() and torch.version.cuda is not None
+    sources = [
+        os.path.join(csrc, "softmax_cuda.cpp"),
+        os.path.join(csrc, "softmax_cuda_stub.cpp"),
+    ]
+    if cuda:
+        sources.append(os.path.join(csrc, "softmax_cuda_kernel.cu"))
+    return load(
+        name="attn_core_inplace_cuda",
+        sources=sources,
+        extra_include_paths=[csrc],
+        extra_cflags=["-O3"] + (["-DWITH_CUDA"] if cuda else []),
+        extra_cuda_cflags=["-O3", "--use_fast_math", "-DWITH_CUDA"] if cuda else None,
+    )
 
 
 SUPPORTED_DTYPES = [torch.float32, torch.bfloat16]
@@ -44,7 +73,7 @@ class AttentionCoreFunction(torch.autograd.Function):
         if(bias_2 is not None):
             attention_logits += bias_2
 
-        attn_core_inplace_cuda.forward_(
+        load_attn_core_inplace_cuda().forward_(
             attention_logits, 
             reduce(mul, attention_logits.shape[:-1]),
             attention_logits.shape[-1],
@@ -68,7 +97,7 @@ class AttentionCoreFunction(torch.autograd.Function):
             grad_output
         )
 
-        attn_core_inplace_cuda.backward_(
+        load_attn_core_inplace_cuda().backward_(
             attention_logits,
             grad_output.contiguous(),
             v.contiguous(), # v is implicitly transposed in the kernel

@@ -862,7 +862,13 @@ def _process_single_hit(
         template_sequence,
     )
 
-    # Fail if we can't find the mmCIF file.
+    if not os.path.exists(cif_path):
+        error = "Template mmCIF %s not found." % cif_path
+        if strict_error_check:
+            return SingleHitResult(features=None, error=error, warning=None)
+        logging.info(error)
+        return SingleHitResult(features=None, error=None, warning=None)
+
     cif_string = _read_file(cif_path)
 
     parsing_result = mmcif_parsing.parse(
@@ -1140,7 +1146,7 @@ class HhsearchHitFeaturizer(TemplateHitFeaturizer):
                 filtered.append(hit)
 
         filtered = list(
-            sorted(filtered, key=lambda x: x.sum_probs, reverse=True)
+            sorted(filtered, key=lambda x: x.sum_probs or 0., reverse=True)
         )
 
         idx = list(range(len(filtered)))

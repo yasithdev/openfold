@@ -148,15 +148,19 @@ class TestTriangularMultiplicativeUpdate(unittest.TestCase):
         torch.testing.assert_close(out_stock, out_inplace, rtol=0.1, atol=0.1)
 
         
+    @compare_utils.skip_unless_cuda()
     def test_tri_mul_out_inference(self):
         self._tri_mul_inplace()
 
+    @compare_utils.skip_unless_cuda()
     def test_tri_mul_out_inference_bf16(self):
         self._tri_mul_inplace(dtype=torch.bfloat16)
-        
+
+    @compare_utils.skip_unless_cuda()
     def test_tri_mul_in_inference(self):
         self._tri_mul_inplace(incoming=True)
 
+    @compare_utils.skip_unless_cuda()
     def test_tri_mul_in_inference_bf16(self):
         self._tri_mul_inplace(incoming=True, dtype=torch.bfloat16)
         

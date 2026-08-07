@@ -19,10 +19,12 @@ from openfold.model.primitives import (
     lecun_normal_init_,
     Attention,
 )
+from tests.compare_utils import skip_unless_cuda
 from tests.config import consts
 from tests.data_utils import random_attention_inputs
 
 
+@skip_unless_cuda()
 class TestLMA(unittest.TestCase):
     def test_lma_vs_attention(self):
         c_hidden = 32

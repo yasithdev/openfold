@@ -48,6 +48,12 @@ from openfold.utils.chunk_utils import chunk_layer, ChunkSizeTuner
 from openfold.utils.tensor_utils import add
 
 
+
+@torch.jit.ignore
+def _is_exporting() -> bool:
+    """torch.onnx.is_in_onnx_export is not scriptable; keep it out of TorchScript."""
+    return torch.onnx.is_in_onnx_export() or is_fx_tracing()
+
 class MSATransition(nn.Module):
     """
     Feed-forward network applied to MSA activations after attention.
@@ -1030,7 +1036,7 @@ class EvoformerStack(nn.Module):
                 [*, N_res, C_s] single embedding (or None if extra MSA stack)
         """
 
-        if torch.onnx.is_in_onnx_export() or is_fx_tracing():
+        if _is_exporting():
             inplace_safe = False
             chunk_size = None
 
@@ -1250,7 +1256,7 @@ class ExtraMSAStack(nn.Module):
             [*, N_res, N_res, C_z] pair update
         """
 
-        if torch.onnx.is_in_onnx_export() or is_fx_tracing():
+        if _is_exporting():
             inplace_safe = False
             chunk_size = None
 

@@ -8,13 +8,13 @@ import pytorch_lightning as pl
 from pytorch_lightning.callbacks.lr_monitor import LearningRateMonitor
 from pytorch_lightning.callbacks import DeviceStatsMonitor
 from pytorch_lightning.callbacks.model_checkpoint import ModelCheckpoint
-from pytorch_lightning.loggers import WandbLogger
+from pytorch_lightning.loggers import CSVLogger, WandbLogger
 from pytorch_lightning.strategies import DDPStrategy, DeepSpeedStrategy
 from pytorch_lightning.plugins.environments import MPIEnvironment
 from pytorch_lightning import seed_everything
 import torch
 import wandb
-from deepspeed.utils import zero_to_fp32 
+from ml_collections.config_dict.config_dict import ConfigDict, FieldReference
 
 from openfold.config import model_config
 from openfold.data.data_modules import OpenFoldDataModule, OpenFoldMultimerDataModule
@@ -269,6 +269,10 @@ class OpenFoldWrapper(pl.LightningModule):
         )
 
 def get_model_state_dict_from_ds_checkpoint(checkpoint_dir):
+    # DeepSpeed is only needed to read DeepSpeed checkpoints; importing it at module
+    # scope makes the whole script unimportable wherever it isn't installed.
+    from deepspeed.utils import zero_to_fp32
+
     latest_path = os.path.join(checkpoint_dir, 'latest')
     if os.path.isfile(latest_path):
         with open(latest_path, 'r') as fd:
@@ -279,11 +283,17 @@ def get_model_state_dict_from_ds_checkpoint(checkpoint_dir):
     ds_checkpoint_dir = os.path.join(checkpoint_dir, tag)
     _DS_CHECKPOINT_VERSION = 2  # based on manual parsing of checkpoint files
     state_file = zero_to_fp32.get_model_state_file(ds_checkpoint_dir, _DS_CHECKPOINT_VERSION)
-    return torch.load(state_file)
+    return torch.load(state_file, weights_only=False)
 
 def main(args):
+    # Checkpoints carry the config via save_hyperparameters(); allowlist those types
+    # so Lightning's weights_only=True load (torch>=2.6) can restore them.
+    torch.serialization.add_safe_globals(
+        [ConfigDict, FieldReference, bool, int, float, str, list, dict, tuple]
+    )
+
     if(args.seed is not None):
-        seed_everything(args.seed, workers=True) 
+        seed_everything(args.seed, workers=True)
 
     is_low_precision = args.precision in [
         "bf16-mixed", "16", "bf16", "16-true", "16-mixed", "bf16-mixed"]
@@ -304,10 +314,11 @@ def main(args):
         if args.resume_model_weights_only:
             # Load the checkpoint
             if os.path.isdir(args.resume_from_ckpt):
+                from deepspeed.utils import zero_to_fp32
                 sd = zero_to_fp32.get_fp32_state_dict_from_zero_checkpoint(
                     args.resume_from_ckpt)
             else:
-                sd = torch.load(args.resume_from_ckpt)
+                sd = torch.load(args.resume_from_ckpt, weights_only=False)
             # Process the state dict
             if 'module' in sd:
                 sd = {k[len('module.'):]: v for k, v in sd['module'].items()}
@@ -325,7 +336,7 @@ def main(args):
             if os.path.isdir(args.resume_from_ckpt):
                 sd = get_model_state_dict_from_ds_checkpoint(args.resume_from_ckpt)
             else:
-                sd = torch.load(args.resume_from_ckpt)
+                sd = torch.load(args.resume_from_ckpt, weights_only=False)
             last_global_step = int(sd['global_step'])
             model_module.resume_last_lr_step(last_global_step)
             logging.info("Successfully loaded last lr step...")
@@ -377,6 +388,8 @@ def main(args):
         callbacks.append(es)
 
     if (args.log_performance):
+        # Lightning only creates output_dir when it first writes a checkpoint
+        os.makedirs(args.output_dir, exist_ok=True)
         global_batch_size = args.num_nodes * args.gpus
         perf = PerformanceLoggingCallback(
             log_file=os.path.join(args.output_dir, "performance_log.json"),
@@ -411,6 +424,8 @@ def main(args):
             **{"entity": args.wandb_entity}
         )
         loggers.append(wdb_logger)
+    else:
+        loggers.append(CSVLogger(save_dir=args.output_dir))
 
     cluster_environment = MPIEnvironment() if args.mpi_plugin else None
     if(args.deepspeed_config_path is not None):
@@ -425,15 +440,17 @@ def main(args):
         strategy = DDPStrategy(find_unused_parameters=False,
                                cluster_environment=cluster_environment)
     else:
-        strategy = None
- 
+        # Lightning 2.x rejects strategy=None (it was the 1.x single-device default)
+        strategy = "auto"
+
     if(args.wandb and is_rank_zero):
         freeze_path = f"{wdb_logger.experiment.dir}/package_versions.txt"
         os.system(f"{sys.executable} -m pip freeze > {freeze_path}")
         wdb_logger.experiment.save(f"{freeze_path}")
 
     trainer_kws = ['num_nodes', 'precision', 'max_epochs', 'log_every_n_steps',
-                   'flush_logs_ever_n_steps', 'num_sanity_val_steps', 'reload_dataloaders_every_n_epochs']
+                   'flush_logs_ever_n_steps', 'num_sanity_val_steps', 'reload_dataloaders_every_n_epochs',
+                   'accumulate_grad_batches', 'gradient_clip_val', 'accelerator']
     trainer_args = {k: v for k, v in vars(args).items() if k in trainer_kws}
     trainer_args.update({
         'default_root_dir': args.output_dir,
@@ -683,8 +700,16 @@ if __name__ == "__main__":
         "--reload_dataloaders_every_n_epochs", type=int, default=1,
     )
     trainer_group.add_argument(
+        "--accelerator", type=str, default="auto",
+        help='Device backend: "auto", "cpu", "gpu", "mps", "tpu".'
+    )
+    trainer_group.add_argument(
         "--accumulate_grad_batches", type=int, default=1,
         help="Accumulate gradients over k batches before next optimizer step.")
+    trainer_group.add_argument(
+        "--gradient_clip_val", type=float, default=None,
+        help="Gradient norm clipping. DeepSpeed configs set this themselves; "
+             "with plain DDP nothing clips unless you set it (AlphaFold uses 0.1).")
 
     args = parser.parse_args()
 

@@ -116,11 +116,11 @@ def load_models_from_command_line(config, model_device, openfold_checkpoint_path
                         path,
                         ckpt_path,
                     )
-                d = torch.load(ckpt_path)
+                d = torch.load(ckpt_path, weights_only=False)
                 import_openfold_weights_(model=model, state_dict=d["ema"]["params"])
             else:
                 ckpt_path = path
-                d = torch.load(ckpt_path)
+                d = torch.load(ckpt_path, weights_only=False)
 
                 if "ema" in d:
                     # The public weights have had this done to them already
