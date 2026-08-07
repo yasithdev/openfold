@@ -16,6 +16,7 @@
 import re
 import copy
 import importlib
+import logging
 import ml_collections as mlc
 
 
@@ -35,6 +36,8 @@ def enforce_config_constraints(config):
             setting = setting.get(p)
 
         return setting
+
+    cueq_installed = importlib.util.find_spec("cuequivariance_torch") is not None
 
     mutually_exclusive_bools = [
         (
@@ -58,22 +61,23 @@ def enforce_config_constraints(config):
         if sum(option_settings) > 1:
             raise ValueError(f"Only one of {', '.join(options)} may be set at a time")
 
-    fa_is_installed = importlib.util.find_spec("flash_attn") is not None
-    if config.globals.use_flash and not fa_is_installed:
-        raise ValueError("use_flash requires that FlashAttention is installed")
-
+    # CUDA-only kernels degrade to the portable attention rather than failing, so
+    # one config runs on a GPU cluster and a laptop alike.
     deepspeed_is_installed = importlib.util.find_spec("deepspeed") is not None
-    ds4s_is_installed = deepspeed_is_installed and importlib.util.find_spec(
-        "deepspeed.ops.deepspeed4science") is not None
-    if config.globals.use_deepspeed_evo_attention and not ds4s_is_installed:
-        raise ValueError(
-            "use_deepspeed_evo_attention requires that DeepSpeed be installed "
-            "and that the deepspeed.ops.deepspeed4science package exists"
-        )
-
-    cuequivariance_is_installed = importlib.util.find_spec("cuequivariance_torch") is not None
-    if (config.globals.use_cuequivariance_attention or config.globals.use_cuequivariance_multiplicative_update) and not cuequivariance_is_installed:
-        raise ValueError("use_cuequivariance_xxx requires that cuequivariance_torch is installed")
+    available = {
+        "use_flash": importlib.util.find_spec("flash_attn") is not None,
+        "use_deepspeed_evo_attention": deepspeed_is_installed and importlib.util.find_spec(
+            "deepspeed.ops.deepspeed4science") is not None,
+        "use_cuequivariance_attention": cueq_installed,
+        "use_cuequivariance_multiplicative_update": cueq_installed,
+    }
+    for option, is_available in available.items():
+        if config.globals[option] and not is_available:
+            logging.warning(
+                "%s was requested but is unavailable here; falling back to the "
+                "portable attention implementation.", option
+            )
+            config.globals[option] = False
 
     if(
         config.globals.offload_inference and 
