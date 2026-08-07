@@ -2,7 +2,10 @@
 .idea/
 __pycache__/
 *.egg-info
+*.so
 build
+.pixi
+pixi.lock
 dist
 
 # files from script downloads

@@ -4,31 +4,18 @@ In this guide, we will OpenFold and its dependencies.
 
 **Pre-requisites**
 
-This package is currently supported for CUDA 12 and Pytorch 2. All dependencies are listed in the [`environment.yml`](https://github.com/aqlaboratory/openfold/blob/main/environment.yml).
-
-At this time, only Linux systems are supported.
+Install [pixi](https://pixi.sh), which resolves the conda and PyPI dependencies for
+Linux and macOS from `pixi.toml`. CUDA 12 is required for GPU use.
 
 ## Instructions
 :::
 
 ### Installation:
 1. Clone the repository, e.g. `git clone https://github.com/aqlaboratory/openfold.git`
-1. From the `openfold` repo:
-    - Create a [Mamba]("https://github.com/conda-forge/miniforge/releases/latest/download/) environment, e.g.
-        `mamba env create -n openfold_env -f environment.yml`
-      Mamba is recommended as the dependencies required by OpenFold are quite large and mamba can speed up the process.
-    - Activate the environment, e.g `conda activate openfold_env`
-1. Run the setup script to configure kernels and folding resources.
-	> scripts/install_third_party_dependencies.sh
-1. Prepend the conda environment to the `$LD_LIBRARY_PATH` and `$LIBRARY_PATH`., e.g. 
-
-	```
-	export LIBRARY_PATH=$CONDA_PREFIX/lib:$LIBRARY_PATH
-	export LD_LIBRARY_PATH=$CONDA_PREFIX/lib:$LD_LIBRARY_PATH
-	```
-
-	You may optionally set this as a conda environment variable according to the [conda docs](https://conda.io/projects/conda/en/latest/user-guide/tasks/manage-environments.html#saving-environment-variables) to activate each time the environment is used.
-
+1. From the `openfold` repo, install an environment:
+    - GPU (Linux): `pixi install -e cuda`, then prefix commands with `pixi run -e cuda`
+    - CPU/MPS (macOS, or Linux without a GPU): `pixi install`, then `pixi run`
+1. Fetch folding resources and test data: `pixi run resources`
 1. Download parameters. We recommend using a destination as `openfold/resources` as our unittests will look for the weights there.
 	-  For AlphaFold2 weights, use 
 		> ./scripts/download_alphafold_params.sh <dest>
@@ -36,6 +23,17 @@ At this time, only Linux systems are supported.
 		>  ./scripts/download_openfold_params.sh <dest>
 	 - For OpenFold SoloSeq weights, use: 
 		> ./scripts/download_openfold_soloseq_params.sh <dest>
+
+### Attention kernel and nvcc
+
+Installing does not compile the fused attention kernel, so nvcc is not needed to
+install. It is built on first use, which needs nvcc and ninja on that machine.
+Pre-build it to keep that cost out of your first run, and to stop concurrent ranks
+racing to build it:
+
+```
+TORCH_EXTENSIONS_DIR=/path/to/writable/dir pixi run build-kernels
+```
 
 ### Checking your build with unit tests: 
 

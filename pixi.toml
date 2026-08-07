@@ -1,0 +1,67 @@
+[project]
+name = "openfold"
+version = "2.2.0"
+description = "A PyTorch reimplementation of DeepMind's AlphaFold 2"
+channels = ["conda-forge", "bioconda"]
+platforms = ["linux-64", "osx-arm64", "osx-64"]
+
+# Common stack; resolves to a CPU/MPS build. The CUDA toolchain is the opt-in
+# "cuda" environment below, so `pixi install` works anywhere and
+# `pixi install -e cuda` gets the GPU stack.
+[dependencies]
+python = "3.11.*"
+pip = "*"
+setuptools = "<82"
+ninja = "*"
+pytorch = "2.10.*"
+pytorch-lightning = "*"
+openmm = "*"
+pdbfixer = "*"
+biopython = "*"
+numpy = "*"
+pandas = "*"
+pyyaml = "*"
+requests = "*"
+scipy = "*"
+tqdm = "*"
+typing_extensions = "*"
+wandb = "*"
+ml-collections = "*"
+modelcif = "0.7.*"
+awscli = "*"
+aria2 = "*"
+git = "*"
+hmmer = "*"
+hhsuite = "*"
+kalign2 = "*"
+
+[pypi-dependencies]
+dm-tree = ">=0.1.9"
+dllogger = { git = "https://github.com/NVIDIA/dllogger.git" }
+openfold = { path = ".", editable = true }
+
+[activation.env]
+KMP_AFFINITY = "none"
+
+[tasks]
+build-kernels = "python scripts/build_kernels.py"
+test = "python -m unittest discover -s tests -p 'test_*.py'"
+resources = "bash scripts/install_third_party_dependencies.sh"
+
+[feature.cuda]
+platforms = ["linux-64"]
+system-requirements = { cuda = "12" }
+
+[feature.cuda.dependencies]
+cuda-version = "12.9.*"
+cuda-toolkit = "*"
+gcc = "13.*"
+gxx = "13.*"
+pytorch-gpu = "*"
+mkl = "*"
+
+[feature.cuda.pypi-dependencies]
+deepspeed = "==0.19.4"
+
+[environments]
+cuda = { features = ["cuda"] }
