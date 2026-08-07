@@ -450,7 +450,7 @@ def main(args):
 
     trainer_kws = ['num_nodes', 'precision', 'max_epochs', 'log_every_n_steps',
                    'flush_logs_ever_n_steps', 'num_sanity_val_steps', 'reload_dataloaders_every_n_epochs',
-                   'accumulate_grad_batches', 'gradient_clip_val', 'accelerator']
+                   'accumulate_grad_batches', 'gradient_clip_val', 'accelerator', 'max_time']
     trainer_args = {k: v for k, v in vars(args).items() if k in trainer_kws}
     trainer_args.update({
         'default_root_dir': args.output_dir,
@@ -698,6 +698,10 @@ if __name__ == "__main__":
     )
     trainer_group.add_argument(
         "--reload_dataloaders_every_n_epochs", type=int, default=1,
+    )
+    trainer_group.add_argument(
+        "--max_time", type=str, default=None,
+        help='Stop after this much wall time, e.g. "00:00:20:00" for 20 minutes.'
     )
     trainer_group.add_argument(
         "--accelerator", type=str, default="auto",
