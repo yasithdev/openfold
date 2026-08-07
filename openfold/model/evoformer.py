@@ -190,7 +190,6 @@ class PairStack(nn.Module):
         use_deepspeed_evo_attention: bool = False,
         use_cuequivariance_attention: bool = False,
         use_cuequivariance_multiplicative_update: bool = False,
-        use_lma: bool = False,
         inplace_safe: bool = False,
         _mask_trans: bool = True,
         _attn_chunk_size: Optional[int] = None
@@ -237,10 +236,8 @@ class PairStack(nn.Module):
                         z,
                         mask=pair_mask,
                         chunk_size=_attn_chunk_size,
-                        use_memory_efficient_kernel=False,
                         use_deepspeed_evo_attention=use_deepspeed_evo_attention,
                         use_cuequivariance_attention=use_cuequivariance_attention,
-                        use_lma=use_lma,
                         inplace_safe=inplace_safe,
                     )
                 ),
@@ -257,10 +254,8 @@ class PairStack(nn.Module):
                         z,
                         mask=pair_mask.transpose(-1, -2),
                         chunk_size=_attn_chunk_size,
-                        use_memory_efficient_kernel=False,
                         use_deepspeed_evo_attention=use_deepspeed_evo_attention,
                         use_cuequivariance_attention=use_cuequivariance_attention,
-                        use_lma=use_lma,
                         inplace_safe=inplace_safe,
                     )
                 ),
@@ -379,8 +374,6 @@ class MSABlock(nn.Module, ABC):
         chunk_size: Optional[int] = None,
         use_deepspeed_evo_attention: bool = False,
         use_cuequivariance_attention: bool = False,
-        use_lma: bool = False,
-        use_flash: bool = False,
         inplace_safe: bool = False,
         _mask_trans: bool = True,
         _attn_chunk_size: Optional[int] = None,
@@ -445,8 +438,6 @@ class EvoformerBlock(MSABlock):
         use_deepspeed_evo_attention: bool = False,
         use_cuequivariance_attention: bool = False,
         use_cuequivariance_multiplicative_update: bool = False,
-        use_lma: bool = False,
-        use_flash: bool = False,
         inplace_safe: bool = False,
         _mask_trans: bool = True,
         _attn_chunk_size: Optional[int] = None,
@@ -483,10 +474,8 @@ class EvoformerBlock(MSABlock):
                         z=z,
                         mask=msa_mask,
                         chunk_size=_attn_chunk_size,
-                        use_memory_efficient_kernel=False,
                         use_deepspeed_evo_attention=use_deepspeed_evo_attention,
                         use_cuequivariance_attention=use_cuequivariance_attention,
-                        use_lma=use_lma,
                     )
                 ),
                 inplace=inplace_safe,
@@ -509,8 +498,6 @@ class EvoformerBlock(MSABlock):
                         chunk_size=chunk_size,
                         use_deepspeed_evo_attention=use_deepspeed_evo_attention,
                         use_cuequivariance_attention=use_cuequivariance_attention,
-                        use_lma=use_lma,
-                        use_flash=use_flash,
                     ),
                     inplace=inplace_safe,
                     )
@@ -556,7 +543,6 @@ class EvoformerBlock(MSABlock):
             use_deepspeed_evo_attention=use_deepspeed_evo_attention,
             use_cuequivariance_attention=use_cuequivariance_attention,
             use_cuequivariance_multiplicative_update=use_cuequivariance_multiplicative_update,
-            use_lma=use_lma,
             inplace_safe=inplace_safe,
             _mask_trans=_mask_trans,
             _attn_chunk_size=_attn_chunk_size
@@ -634,7 +620,6 @@ class ExtraMSABlock(MSABlock):
         use_deepspeed_evo_attention: bool = False,
         use_cuequivariance_attention: bool = False,
         use_cuequivariance_multiplicative_update: bool = False,
-        use_lma: bool = False,
         inplace_safe: bool = False,
         _mask_trans: bool = True,
         _attn_chunk_size: Optional[int] = None,
@@ -668,10 +653,8 @@ class ExtraMSABlock(MSABlock):
                     z=z.clone() if torch.is_grad_enabled() else z, 
                     mask=msa_mask, 
                     chunk_size=_attn_chunk_size,
-                    use_lma=use_lma,
                     use_deepspeed_evo_attention=use_deepspeed_evo_attention,
                     use_cuequivariance_attention=use_cuequivariance_attention,
-                    use_memory_efficient_kernel=not (use_lma or use_deepspeed_evo_attention or use_cuequivariance_attention),
                     _checkpoint_chunks=
                         self.ckpt if torch.is_grad_enabled() else False,
                 )
@@ -700,7 +683,6 @@ class ExtraMSABlock(MSABlock):
                         m,
                         mask=msa_mask,
                         chunk_size=chunk_size,
-                        use_lma=use_lma,
                     ),
                     inplace=inplace_safe,
                     )
@@ -746,7 +728,6 @@ class ExtraMSABlock(MSABlock):
                 use_deepspeed_evo_attention=use_deepspeed_evo_attention,
                 use_cuequivariance_attention=use_cuequivariance_attention,
                 use_cuequivariance_multiplicative_update=use_cuequivariance_multiplicative_update,
-                use_lma=use_lma,
                 inplace_safe=inplace_safe,
                 _mask_trans=_mask_trans,
                 _attn_chunk_size=_attn_chunk_size
@@ -893,8 +874,6 @@ class EvoformerStack(nn.Module):
         use_deepspeed_evo_attention: bool,
         use_cuequivariance_attention: bool,
         use_cuequivariance_multiplicative_update: bool,
-        use_lma: bool,
-        use_flash: bool,
         msa_mask: Optional[torch.Tensor],
         pair_mask: Optional[torch.Tensor],
         inplace_safe: bool,
@@ -909,8 +888,6 @@ class EvoformerStack(nn.Module):
                 use_deepspeed_evo_attention=use_deepspeed_evo_attention,
                 use_cuequivariance_attention=use_cuequivariance_attention,
                 use_cuequivariance_multiplicative_update=use_cuequivariance_multiplicative_update,
-                use_lma=use_lma,
-                use_flash=use_flash,
                 inplace_safe=inplace_safe,
                 _mask_trans=_mask_trans,
             )
@@ -952,8 +929,6 @@ class EvoformerStack(nn.Module):
         use_deepspeed_evo_attention: bool = False,
         use_cuequivariance_attention: bool = False,
         use_cuequivariance_multiplicative_update: bool = False,
-        use_lma: bool = False,
-        use_flash: bool = False,
         _mask_trans: bool = True,
     ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         assert(not (self.training or torch.is_grad_enabled()))
@@ -966,8 +941,6 @@ class EvoformerStack(nn.Module):
             use_deepspeed_evo_attention=use_deepspeed_evo_attention,
             use_cuequivariance_attention=use_cuequivariance_attention,
             use_cuequivariance_multiplicative_update=use_cuequivariance_multiplicative_update,
-            use_lma=use_lma,
-            use_flash=use_flash,
             msa_mask=msa_mask,
             pair_mask=pair_mask,
             inplace_safe=True,
@@ -1000,8 +973,6 @@ class EvoformerStack(nn.Module):
         use_deepspeed_evo_attention: bool = False,
         use_cuequivariance_attention: bool = False,
         use_cuequivariance_multiplicative_update: bool = False,
-        use_lma: bool = False,
-        use_flash: bool = False,
         inplace_safe: bool = False,
         _mask_trans: bool = True,
     ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
@@ -1020,13 +991,6 @@ class EvoformerStack(nn.Module):
                 self.tune_chunk_size is True
             use_deepspeed_evo_attention:
                 Whether to use DeepSpeed memory efficient kernel.
-                Mutually exclusive with use_lma and use_flash.
-            use_lma:
-                Whether to use low-memory attention during inference.
-                Mutually exclusive with use_flash and use_deepspeed_evo_attention.
-            use_flash: 
-                Whether to use FlashAttention where possible. Mutually 
-                exclusive with use_lma and use_deepspeed_evo_attention.
         Returns:
             m:
                 [*, N_seq, N_res, C_m] MSA embedding
@@ -1047,8 +1011,6 @@ class EvoformerStack(nn.Module):
             use_deepspeed_evo_attention=use_deepspeed_evo_attention,
             use_cuequivariance_attention=use_cuequivariance_attention,
             use_cuequivariance_multiplicative_update=use_cuequivariance_multiplicative_update,
-            use_lma=use_lma,
-            use_flash=use_flash,
             msa_mask=msa_mask,
             pair_mask=pair_mask,
             inplace_safe=inplace_safe,
@@ -1134,7 +1096,6 @@ class ExtraMSAStack(nn.Module):
         use_deepspeed_evo_attention: bool,
         use_cuequivariance_attention: bool,
         use_cuequivariance_multiplicative_update: bool,
-        use_lma: bool,
         msa_mask: Optional[torch.Tensor],
         pair_mask: Optional[torch.Tensor],
         inplace_safe: bool,
@@ -1149,7 +1110,6 @@ class ExtraMSAStack(nn.Module):
                 use_deepspeed_evo_attention=use_deepspeed_evo_attention,
                 use_cuequivariance_attention=use_cuequivariance_attention,
                 use_cuequivariance_multiplicative_update=use_cuequivariance_multiplicative_update,
-                use_lma=use_lma,
                 inplace_safe=inplace_safe,
                 _mask_trans=_mask_trans,
             ) for b in self.blocks
@@ -1191,7 +1151,6 @@ class ExtraMSAStack(nn.Module):
         use_deepspeed_evo_attention: bool = False,
         use_cuequivariance_attention: bool = False,
         use_cuequivariance_multiplicative_update: bool = False,
-        use_lma: bool = False,
         msa_mask: Optional[torch.Tensor] = None,
         pair_mask: Optional[torch.Tensor] = None,
         _mask_trans: bool = True,
@@ -1206,7 +1165,6 @@ class ExtraMSAStack(nn.Module):
             use_deepspeed_evo_attention=use_deepspeed_evo_attention,
             use_cuequivariance_attention=use_cuequivariance_attention,
             use_cuequivariance_multiplicative_update=use_cuequivariance_multiplicative_update,
-            use_lma=use_lma,
             msa_mask=msa_mask,
             pair_mask=pair_mask,
             inplace_safe=True,
@@ -1235,7 +1193,6 @@ class ExtraMSAStack(nn.Module):
         use_deepspeed_evo_attention: bool = False,
         use_cuequivariance_attention: bool = False,
         use_cuequivariance_multiplicative_update: bool = False,
-        use_lma: bool = False,
         inplace_safe: bool = False,
         _mask_trans: bool = True,
     ) -> torch.Tensor:
@@ -1247,7 +1204,6 @@ class ExtraMSAStack(nn.Module):
                 [*, N_res, N_res, C_z] pair embedding
             chunk_size: Inference-time subbatch size for Evoformer modules
             use_deepspeed_evo_attention: Whether to use DeepSpeed memory-efficient kernel
-            use_lma: Whether to use low-memory attention during inference
             msa_mask:
                 Optional [*, N_extra, N_res] MSA mask
             pair_mask:
@@ -1268,7 +1224,6 @@ class ExtraMSAStack(nn.Module):
             use_deepspeed_evo_attention=use_deepspeed_evo_attention,
             use_cuequivariance_attention=use_cuequivariance_attention,
             use_cuequivariance_multiplicative_update=use_cuequivariance_multiplicative_update,
-            use_lma=use_lma,
             msa_mask=msa_mask,
             pair_mask=pair_mask,
             inplace_safe=inplace_safe,

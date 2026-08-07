@@ -90,7 +90,6 @@ class TemplatePointwiseAttention(nn.Module):
                t: torch.Tensor,
                biases: List[torch.Tensor],
                chunk_size: int,
-               use_lma: bool = False,
                ) -> torch.Tensor:
         mha_inputs = {
             "q_x": z,
@@ -98,7 +97,7 @@ class TemplatePointwiseAttention(nn.Module):
             "biases": biases,
         }
         return chunk_layer(
-            partial(self.mha, use_lma=use_lma),
+            self.mha,
             mha_inputs,
             chunk_size=chunk_size,
             no_batch_dims=len(z.shape[:-2]),
@@ -110,7 +109,6 @@ class TemplatePointwiseAttention(nn.Module):
                 template_mask: Optional[torch.Tensor] = None,
                 # This module suffers greatly from a small chunk size
                 chunk_size: Optional[int] = 256,
-                use_lma: bool = False,
                 ) -> torch.Tensor:
         """
         Args:
@@ -137,9 +135,9 @@ class TemplatePointwiseAttention(nn.Module):
         # [*, N_res, N_res, 1, C_z]
         biases = [bias]
         if chunk_size is not None and not self.training:
-            z = self._chunk(z, t, biases, chunk_size, use_lma=use_lma)
+            z = self._chunk(z, t, biases, chunk_size)
         else:
-            z = self.mha(q_x=z, kv_x=t, biases=biases, use_lma=use_lma)
+            z = self.mha(q_x=z, kv_x=t, biases=biases)
 
         # [*, N_res, N_res, C_z]
         z = z.squeeze(-2)
@@ -218,7 +216,6 @@ class TemplatePairStackBlock(nn.Module):
                           single_mask: torch.Tensor,
                           use_deepspeed_evo_attention: bool,
                           use_cuequivariance_attention: bool,
-                          use_lma: bool,
                           inplace_safe: bool):
         single = add(single,
                      self.dropout_row(
@@ -228,7 +225,6 @@ class TemplatePairStackBlock(nn.Module):
                              mask=single_mask,
                              use_deepspeed_evo_attention=use_deepspeed_evo_attention,
                              use_cuequivariance_attention=use_cuequivariance_attention,
-                             use_lma=use_lma,
                              inplace_safe=inplace_safe,
                          )
                      ),
@@ -243,7 +239,6 @@ class TemplatePairStackBlock(nn.Module):
                              mask=single_mask,
                              use_deepspeed_evo_attention=use_deepspeed_evo_attention,
                              use_cuequivariance_attention=use_cuequivariance_attention,
-                             use_lma=use_lma,
                              inplace_safe=inplace_safe,
                          )
                      ),
@@ -294,7 +289,6 @@ class TemplatePairStackBlock(nn.Module):
                 use_deepspeed_evo_attention: bool = False,
                 use_cuequivariance_attention: bool = False,
                 use_cuequivariance_multiplicative_update: bool = False,
-                use_lma: bool = False,
                 inplace_safe: bool = False,
                 _mask_trans: bool = True,
                 _attn_chunk_size: Optional[int] = None,
@@ -322,7 +316,6 @@ class TemplatePairStackBlock(nn.Module):
                                                 single_mask=single_mask,
                                                 use_deepspeed_evo_attention=use_deepspeed_evo_attention,
                                                 use_cuequivariance_attention=use_cuequivariance_attention,
-                                                use_lma=use_lma,
                                                 inplace_safe=inplace_safe)
             else:
                 single = self.tri_mul_out_in(
@@ -331,7 +324,6 @@ class TemplatePairStackBlock(nn.Module):
                                                   single_mask=single_mask,
                                                   use_deepspeed_evo_attention=use_deepspeed_evo_attention,
                                                   use_cuequivariance_attention=use_cuequivariance_attention,
-                                                  use_lma=use_lma,
                                                   inplace_safe=inplace_safe),
                     single_mask=single_mask,
                     use_cuequivariance_multiplicative_update=use_cuequivariance_multiplicative_update,
@@ -428,7 +420,6 @@ class TemplatePairStack(nn.Module):
         use_deepspeed_evo_attention: bool = False,
         use_cuequivariance_attention: bool = False,
         use_cuequivariance_multiplicative_update: bool = False,
-        use_lma: bool = False,
         inplace_safe: bool = False,
         _mask_trans: bool = True,
     ):
@@ -454,7 +445,6 @@ class TemplatePairStack(nn.Module):
                 use_deepspeed_evo_attention=use_deepspeed_evo_attention,
                 use_cuequivariance_attention=use_cuequivariance_attention,
                 use_cuequivariance_multiplicative_update=use_cuequivariance_multiplicative_update,
-                use_lma=use_lma,
                 inplace_safe=inplace_safe,
                 _mask_trans=_mask_trans,
             )
@@ -548,7 +538,6 @@ def embed_templates_offload(
             use_deepspeed_evo_attention=model.globals.use_deepspeed_evo_attention,
             use_cuequivariance_attention=model.globals.use_cuequivariance_attention,
             use_cuequivariance_multiplicative_update=model.globals.use_cuequivariance_multiplicative_update,
-            use_lma=model.globals.use_lma,
             inplace_safe=inplace_safe,
             _mask_trans=model.config._mask_trans,
         )
@@ -572,7 +561,6 @@ def embed_templates_offload(
             pair_chunk,
             z_chunk,
             template_mask=batch["template_mask"].to(dtype=z.dtype),
-            use_lma=model.globals.use_lma,
         )
 
         t[..., i: i + template_chunk_size, :, :] = att_chunk
@@ -669,7 +657,6 @@ def embed_templates_average(
             use_deepspeed_evo_attention=model.globals.use_deepspeed_evo_attention,
             use_cuequivariance_attention=model.globals.use_cuequivariance_attention,
             use_cuequivariance_multiplicative_update=model.globals.use_cuequivariance_multiplicative_update,
-            use_lma=model.globals.use_lma,
             inplace_safe=inplace_safe,
             _mask_trans=model.config._mask_trans,
         )
@@ -678,7 +665,6 @@ def embed_templates_average(
             t,
             z,
             template_mask=template_feats["template_mask"].to(dtype=z.dtype),
-            use_lma=model.globals.use_lma,
         )
 
         denom = math.ceil(n_templ / templ_group_size)

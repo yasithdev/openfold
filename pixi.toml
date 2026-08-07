@@ -12,7 +12,6 @@ platforms = ["linux-64", "osx-arm64", "osx-64"]
 python = "3.11.*"
 pip = "*"
 setuptools = "<82"
-ninja = "*"
 pytorch = "2.10.*"
 pytorch-lightning = "*"
 openmm = "*"
@@ -44,7 +43,6 @@ openfold = { path = ".", editable = true }
 KMP_AFFINITY = "none"
 
 [tasks]
-build-kernels = "python scripts/build_kernels.py"
 test = "python -m unittest discover -s tests -p 'test_*.py'"
 resources = "bash scripts/install_third_party_dependencies.sh"
 

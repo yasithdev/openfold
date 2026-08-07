@@ -39,9 +39,6 @@ export OMP_NUM_THREADS=1           # workers provide the parallelism; threads ju
 export NCCL_SOCKET_IFNAME=hsn      # Slingshot 11
 [[ $SLURM_NNODES -gt 1 ]] && module load aws-ofi-nccl   # NCCL plugin for Slingshot
 
-# Build the fused attention kernel once, before the ranks start and race for it
-srun --ntasks=1 python scripts/build_kernels.py
-
 # Stage mmCIFs to node-local NVMe: one .cif is opened per sample, and 200k small-file
 # opens per epoch on Lustre is the classic OpenFold stall. Alignment DBs stay on
 # /work/nvme (large sequential reads, which Lustre PFL handles well).

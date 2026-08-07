@@ -181,10 +181,8 @@ def trace_model_(model, sample_input):
         ("z", z),
         ("mask", msa_mask),
         ("chunk_size", torch.tensor(evoformer_attn_chunk_size)),
-        ("use_memory_efficient_kernel", torch.tensor(False)),
         ("use_deepspeed_evo_attention", torch.tensor(model.globals.use_deepspeed_evo_attention)),
         ("use_cuequivariance_attention", torch.tensor(model.globals.use_cuequivariance_attention)),
-        ("use_lma", torch.tensor(model.globals.use_lma)),
     ]
     verify_arg_order(
         model.evoformer.blocks[0].msa_att_row.forward, 
@@ -206,8 +204,6 @@ def trace_model_(model, sample_input):
         ("chunk_size", torch.tensor(evoformer_chunk_size)),
         ("use_deepspeed_evo_attention", torch.tensor(model.globals.use_deepspeed_evo_attention)),
         ("use_cuequivariance_attention", torch.tensor(model.globals.use_cuequivariance_attention)),
-        ("use_lma", torch.tensor(model.globals.use_lma)),
-        ("use_flash", torch.tensor(model.globals.use_flash)),
     ]
     verify_arg_order(
         model.evoformer.blocks[0].msa_att_col.forward, 
@@ -287,10 +283,8 @@ def trace_model_(model, sample_input):
         ("x", z),
         ("mask", pair_mask.float()),
         ("chunk_size", torch.tensor(evoformer_attn_chunk_size)),
-        ("use_memory_efficient_kernel", torch.tensor(False)),
         ("use_deepspeed_evo_attention", torch.tensor(model.globals.use_deepspeed_evo_attention)),
         ("use_cuequivariance_attention", torch.tensor(model.globals.use_cuequivariance_attention)),
-        ("use_lma", torch.tensor(model.globals.use_lma)),
         ("inplace_safe", torch.tensor(True)),
     ]
     verify_arg_order(
@@ -311,10 +305,8 @@ def trace_model_(model, sample_input):
         ("x", z.transpose(-2, -3)),
         ("mask", pair_mask.transpose(-1, -2).float()),
         ("chunk_size", torch.tensor(evoformer_attn_chunk_size)),
-        ("use_memory_efficient_kernel", torch.tensor(False)),
         ("use_deepspeed_evo_attention", torch.tensor(model.globals.use_deepspeed_evo_attention)),
         ("use_cuequivariance_attention", torch.tensor(model.globals.use_cuequivariance_attention)),
-        ("use_lma", torch.tensor(model.globals.use_lma)),
         ("inplace_safe", torch.tensor(True)),
     ]
     verify_arg_order(
@@ -336,8 +328,6 @@ def trace_model_(model, sample_input):
     #    ("msa_mask", msa_mask),
     #    ("pair_mask", pair_mask),
     #    ("chunk_size", torch.tensor(evoformer_chunk_size)),
-    #    ("use_lma", torch.tensor(model.globals.use_lma)),
-    #    ("use_flash", torch.tensor(model.globals.use_flash)),
     #    ("inplace_safe", torch.tensor(1)),
     #    ("_mask_trans", torch.tensor(model.config._mask_trans)),
     #    ("_attn_chunk_size", torch.tensor(evoformer_attn_chunk_size)),
@@ -371,8 +361,7 @@ def trace_model_(model, sample_input):
 #        ("msa_mask", extra_msa_mask),
 #        ("pair_mask", pair_mask),
 #        ("chunk_size", torch.tensor(extra_msa_chunk_size)),
-#        ("use_lma", torch.tensor(model.globals.use_lma)),
-#        ("inplace_safe", torch.tensor(1)),
+##        ("inplace_safe", torch.tensor(1)),
 #        ("_mask_trans", torch.tensor(model.config._mask_trans)),
 #        ("_attn_chunk_size", torch.tensor(extra_msa_attn_chunk_size)),
 #    ]
@@ -397,8 +386,7 @@ def trace_model_(model, sample_input):
 #            ("z", t),
 #            ("mask", template_pair_mask),
 #            ("chunk_size", torch.tensor(template_pair_stack_chunk_size)),
-#            ("use_lma", torch.tensor(model.globals.use_lma)),
-#            ("inplace_safe", torch.tensor(1)),
+#    #            ("inplace_safe", torch.tensor(1)),
 #            ("_mask_trans", torch.tensor(model.config._mask_trans)),
 #            ("_attn_chunk_size", torch.tensor(
 #                template_pair_stack_attn_chunk_size

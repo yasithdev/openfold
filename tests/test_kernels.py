@@ -4,7 +4,6 @@ import torch
 import unittest
 
 from openfold.model.primitives import _attention
-from openfold.utils.kernel.attention_core import attention_core
 from tests.config import consts
 
 
@@ -17,7 +16,7 @@ def available_devices():
     return devices
 
 
-class TestAttentionCore(unittest.TestCase):
+class TestFusedAttention(unittest.TestCase):
     def _inputs(self, device, dtype=torch.float32, requires_grad=False):
         n_res = consts.n_res
         h = consts.n_heads_extra_msa
@@ -30,27 +29,25 @@ class TestAttentionCore(unittest.TestCase):
             for _ in range(3)
         )
         mask = torch.randint(0, 2, [n_seq, n_res], device=device)
-        mask_bias = (1e9 * mask - 1)[..., None, None, :].to(dtype)
+        mask_bias = (1e9 * (mask - 1))[..., None, None, :].to(dtype)
 
         return q, k, v, mask_bias
 
-    def test_attention_core_forward(self):
+    def test_sdpa_forward(self):
         for device in available_devices():
             with self.subTest(device=device):
                 q, k, v, mask_bias = self._inputs(device)
 
-                out_repro = attention_core(q, k, v, mask_bias, None)
-                out_gt = _attention(q, k, v, [mask_bias])
                 out_sdpa = torch.nn.functional.scaled_dot_product_attention(
                     q, k, v, attn_mask=mask_bias, scale=1.0
                 )
+                out_gt = _attention(q, k, v, [mask_bias])
 
-                for out in (out_repro, out_sdpa):
-                    self.assertTrue(
-                        torch.max(torch.abs(out - out_gt)) < consts.eps
-                    )
+                self.assertTrue(
+                    torch.max(torch.abs(out_sdpa - out_gt)) < consts.eps
+                )
 
-    def test_attention_core_backward(self):
+    def test_sdpa_backward(self):
         for device in available_devices():
             with self.subTest(device=device):
                 q, k, v, mask_bias = self._inputs(device, requires_grad=True)
@@ -64,8 +61,8 @@ class TestAttentionCore(unittest.TestCase):
                 q_repro = clone(q)
                 k_repro = clone(k)
                 v_repro = clone(v)
-                out_repro = attention_core(
-                    q_repro, k_repro, v_repro, mask_bias, None
+                out_repro = torch.nn.functional.scaled_dot_product_attention(
+                    q_repro, k_repro, v_repro, attn_mask=mask_bias, scale=1.0
                 )
 
                 loss_repro = torch.mean(out_repro)

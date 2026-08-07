@@ -24,17 +24,6 @@ Linux and macOS from `pixi.toml`. CUDA 12 is required for GPU use.
 	 - For OpenFold SoloSeq weights, use: 
 		> ./scripts/download_openfold_soloseq_params.sh <dest>
 
-### Attention kernel and nvcc
-
-Installing does not compile the fused attention kernel, so nvcc is not needed to
-install. It is built on first use, which needs nvcc and ninja on that machine.
-Pre-build it to keep that cost out of your first run, and to stop concurrent ranks
-racing to build it:
-
-```
-TORCH_EXTENSIONS_DIR=/path/to/writable/dir pixi run build-kernels
-```
-
 ### Checking your build with unit tests: 
 
 To test your installation, you can run OpenFold unit tests. Make sure that the OpenFold and AlphaFold parameters have been downloaded, and that they are located (or symlinked) in the directory `openfold/resources` 

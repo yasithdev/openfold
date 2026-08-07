@@ -29,11 +29,6 @@ if deepspeed_is_installed:
 if ds4s_is_installed:
     from deepspeed.ops.deepspeed4science import DS4Sci_EvoformerAttention
 
-fa_is_installed = importlib.util.find_spec("flash_attn") is not None
-if fa_is_installed:
-    from flash_attn.bert_padding import unpad_input
-    from flash_attn.flash_attn_interface import flash_attn_varlen_kvpacked_func
-
 cueq_is_installed = importlib.util.find_spec("cuequivariance_torch") is not None
 if cueq_is_installed:
     from cuequivariance_ops_torch.triangle_attention import (
@@ -59,16 +54,11 @@ def cueq_would_fall_back(n_token: int, hidden_dim: int, dtype: torch.dtype) -> b
     return False
 
 from openfold.utils.checkpointing import get_checkpoint_fn
-from openfold.utils.kernel.attention_core import attention_core
 from openfold.utils.precision_utils import is_fp16_enabled
 from openfold.utils.tensor_utils import (
     permute_final_dims,
     flatten_final_dims,
 )
-
-
-DEFAULT_LMA_Q_CHUNK_SIZE = 1024
-DEFAULT_LMA_KV_CHUNK_SIZE = 4096
 
 
 @torch.jit.ignore
@@ -481,15 +471,8 @@ class Attention(nn.Module):
         q_x: torch.Tensor,
         kv_x: torch.Tensor,
         biases: Optional[List[torch.Tensor]] = None,
-        use_memory_efficient_kernel: bool = False,
-        use_sdpa: bool = False,
         use_deepspeed_evo_attention: bool = False,
         use_cuequivariance_attention: bool = False,
-        use_lma: bool = False,
-        lma_q_chunk_size: int = DEFAULT_LMA_Q_CHUNK_SIZE,
-        lma_kv_chunk_size: int = DEFAULT_LMA_KV_CHUNK_SIZE,
-        use_flash: bool = False,
-        flash_mask: Optional[torch.Tensor] = None
     ) -> torch.Tensor:
         """
         Args:
@@ -499,41 +482,20 @@ class Attention(nn.Module):
                 [*, K, C_k] key data
             biases:
                 List of biases that broadcast to [*, H, Q, K]
-            use_memory_efficient_kernel:
-                Whether to use a custom memory-efficient attention kernel.
-                This should be the default choice for most. If none of the
-                "use_<...>" flags are True, a stock PyTorch implementation
-                is used instead
             use_deepspeed_evo_attention:
-                Whether to use DeepSpeed memory-efficient attention kernel.
-                If none of the "use_<...>" flags are True, a stock PyTorch
-                implementation is used instead
-            use_lma:
-                Whether to use low-memory attention (Staats & Rabe 2021). If
-                none of the "use_<...>" flags are True, a stock PyTorch 
-                implementation is used instead
-            lma_q_chunk_size:
-                Query chunk size (for LMA)
-            lma_kv_chunk_size:
-                Key/Value chunk size (for LMA)
+                Whether to use DeepSpeed's memory-efficient attention kernel.
+                Defaults to torch's scaled_dot_product_attention, which selects
+                a fused implementation for the device in use.
             use_cuequivariance_attention:
                 Whether to use cuEquivariance attention kernel.
                 When on, biases[0] contains 0/1 mask tensor for cuEquivariance attention (0 for invalid positions)
 
-
         Returns
             [*, Q, C_q] attention update
         """
-        if use_lma and (lma_q_chunk_size is None or lma_kv_chunk_size is None):
+        if use_deepspeed_evo_attention and use_cuequivariance_attention:
             raise ValueError(
-                "If use_lma is specified, lma_q_chunk_size and "
-                "lma_kv_chunk_size must be provided"
-            )
-
-        if use_flash and biases is not None:
-            raise ValueError(
-                "use_flash is incompatible with the bias option. For masking, "
-                "use flash_mask instead"
+                "Choose at most one alternative attention algorithm"
             )
 
         if use_cuequivariance_attention:
@@ -541,22 +503,9 @@ class Attention(nn.Module):
                 raise ValueError(
                     "cuEquivariance attention requires exactly two bias terms"
                 )
-        
-        attn_options = [use_memory_efficient_kernel, use_sdpa, use_deepspeed_evo_attention or use_cuequivariance_attention, use_lma, use_flash]
-        if sum(attn_options) > 1:
-            raise ValueError(
-                "Choose at most one alternative attention algorithm"
-            )
 
         if biases is None:
             biases = []
-        
-        if is_fp16_enabled():
-            use_memory_efficient_kernel = False
-
-        # torch's fused attention beats our kernel ~3x off CUDA, with identical output
-        if use_memory_efficient_kernel and not q_x.is_cuda:
-            use_memory_efficient_kernel, use_sdpa = False, True
 
         if use_cuequivariance_attention:
             # cuEquivariance -> Torch fallback for small sequence length and some shapes
@@ -572,29 +521,11 @@ class Attention(nn.Module):
         # DeepSpeed attention kernel applies scaling internally
         q, k, v = self._prep_qkv(q_x, kv_x,
                                  apply_scale = not (use_deepspeed_evo_attention or use_cuequivariance_attention))
-        
+
         # cuequivariance kernel takes precedence over use_deepspeed_evo_attention
         if use_cuequivariance_attention:
             _require_cueq()
             o = _cuequivariance_attn(q, k, v, biases[1], biases[0])
-        elif use_sdpa:
-            bias = biases[0] if biases else None
-            for b in biases[1:]:
-                bias = bias + b
-            o = torch.nn.functional.scaled_dot_product_attention(
-                q, k, v, attn_mask=bias, scale=1.0
-            )
-            o = o.transpose(-2, -3)
-        elif use_memory_efficient_kernel:
-            if len(biases) > 2:
-                raise ValueError(
-                    "If use_memory_efficient_kernel is True, you may only "
-                    "provide up to two bias terms"
-                )
-            bias_1 = biases[0] if len(biases) > 0 else None
-            bias_2 = biases[1] if len(biases) > 1 else None
-            o = attention_core(q, k, v, bias_1, bias_2)
-            o = o.transpose(-2, -3)
         elif use_deepspeed_evo_attention:
             if len(biases) > 2:
                 raise ValueError(
@@ -602,18 +533,13 @@ class Attention(nn.Module):
                     "provide up to two bias terms"
                 )
             o = _deepspeed_evo_attn(q, k, v, biases)
-        elif use_lma:
-            biases = [
-                b.expand(b.shape[:-2] + (q_x.shape[-2],) + (kv_x.shape[-2],)) 
-                for b in biases
-            ]
-            o = _lma(q, k, v, biases, lma_q_chunk_size, lma_kv_chunk_size)
-            o = o.transpose(-2, -3)
-        elif use_flash:
-            assert flash_mask is not None
-            o = _flash_attn(q, k, v, flash_mask)
         else:
-            o = _attention(q, k, v, biases)
+            bias = None
+            for b in biases:
+                bias = b if bias is None else bias + b
+            o = torch.nn.functional.scaled_dot_product_attention(
+                q, k, v, attn_mask=bias, scale=1.0
+            )
             o = o.transpose(-2, -3)
 
         o = self._wrap_up(o, q_x)
@@ -622,9 +548,6 @@ class Attention(nn.Module):
 
 
 class GlobalAttention(nn.Module):
-    lma_q_chunk_size: Final[int] = DEFAULT_LMA_Q_CHUNK_SIZE
-    lma_kv_chunk_size: Final[int] = DEFAULT_LMA_KV_CHUNK_SIZE
-
     def __init__(self, c_in, c_hidden, no_heads, inf, eps):
         super(GlobalAttention, self).__init__()
 
@@ -652,7 +575,6 @@ class GlobalAttention(nn.Module):
     def forward(self, 
         m: torch.Tensor, 
         mask: torch.Tensor,
-        use_lma: bool = False,
     ) -> torch.Tensor:
         # [*, N_res, C_in]
         q = torch.sum(m * mask.unsqueeze(-1), dim=-2) / (
@@ -671,29 +593,10 @@ class GlobalAttention(nn.Module):
         v = self.linear_v(m)
 
         bias = (self.inf * (mask - 1))[..., :, None, :]
-        if not use_lma:
-            # [*, N_res, H, N_seq]
-            a = torch.matmul(
-                q,
-                k.transpose(-1, -2),  # [*, N_res, C_hidden, N_seq]
-            )
-            a += bias
-            a = softmax_no_cast(a, -1)
-
-            # [*, N_res, H, C_hidden]
-            o = torch.matmul(
-                a,
-                v,
-            )
-        else:
-            o = _lma(
-                q,
-                k,
-                v,
-                [bias],
-                self.lma_q_chunk_size,
-                self.lma_kv_chunk_size,
-            )
+        # [*, N_res, H, C_hidden]
+        o = torch.nn.functional.scaled_dot_product_attention(
+            q, k, v, attn_mask=bias, scale=1.0
+        )
 
         # [*, N_res, N_seq, C_hidden]
         g = self.sigmoid(self.linear_g(m))
@@ -777,134 +680,6 @@ def _deepspeed_evo_attn(
 
     o = o.reshape(orig_shape)
     return o
-
-
-def _lma(
-    q: torch.Tensor, 
-    k: torch.Tensor, 
-    v: torch.Tensor, 
-    biases: List[torch.Tensor], 
-    q_chunk_size: int, 
-    kv_chunk_size: int,
-):
-    no_q, no_kv = q.shape[-2], k.shape[-2]
-
-    # [*, H, Q, C_hidden]
-    o = q.new_zeros(q.shape)
-    for q_s in range(0, no_q, q_chunk_size):
-        q_chunk = q[..., q_s: q_s + q_chunk_size, :]
-        large_bias_chunks = [
-            b[..., q_s: q_s + q_chunk_size, :] for b in biases
-        ]
-
-        maxes = []
-        weights = []
-        values = []
-        for kv_s in range(0, no_kv, kv_chunk_size):
-            k_chunk = k[..., kv_s: kv_s + kv_chunk_size, :]
-            v_chunk = v[..., kv_s: kv_s + kv_chunk_size, :]
-            small_bias_chunks = [
-                b[..., kv_s: kv_s + kv_chunk_size] for b in large_bias_chunks
-            ]
-
-            a = torch.einsum(
-                "...hqd,...hkd->...hqk", q_chunk, k_chunk,
-            )
-       
-            for b in small_bias_chunks:
-                a += b
-        
-            max_a = torch.max(a, dim=-1, keepdim=True)[0]
-            exp_a = torch.exp(a - max_a)
-            exp_v = torch.einsum("...hvf,...hqv->...hqf", v_chunk, exp_a)
- 
-            maxes.append(max_a.detach().squeeze(-1))
-            weights.append(torch.sum(exp_a, dim=-1))
-            values.append(exp_v)
-
-        chunk_max = torch.stack(maxes, dim=-3)
-        chunk_weights = torch.stack(weights, dim=-3)
-        chunk_values = torch.stack(values, dim=-4)
-
-        global_max = torch.max(chunk_max, dim=-3, keepdim=True)[0]
-        max_diffs = torch.exp(chunk_max - global_max)
-        chunk_values = chunk_values * max_diffs.unsqueeze(-1)
-        chunk_weights = chunk_weights * max_diffs
-
-        all_values = torch.sum(chunk_values, dim=-4)
-        all_weights = torch.sum(chunk_weights.unsqueeze(-1), dim=-4)
-
-        q_chunk_out = all_values / all_weights
-
-        o[..., q_s: q_s + q_chunk_size, :] = q_chunk_out
-
-    return o
-
-
-@torch.jit.ignore
-def _flash_attn(q, k, v, kv_mask):
-    if not fa_is_installed:
-        raise ValueError(
-            "_flash_attn requires that FlashAttention be installed"
-        )
-   
-    batch_dims = q.shape[:-3]
-    no_heads, n, c = q.shape[-3:]
-    dtype = q.dtype
-
-    q = q.half()
-    k = k.half()
-    v = v.half()
-    kv_mask = kv_mask.half()
-
-    # [*, B, N, H, C]
-    q = q.transpose(-2, -3)
-    k = k.transpose(-2, -3)
-    v = v.transpose(-2, -3)
-
-    # [B_flat, N, H, C]
-    q = q.reshape(-1, *q.shape[-3:])
-    k = k.reshape(-1, *k.shape[-3:])
-    v = v.reshape(-1, *v.shape[-3:])
-
-    # Flattened batch size
-    batch_size = q.shape[0]
-    
-    # [B_flat * N, H, C]
-    q = q.reshape(-1, *q.shape[-2:])
-    
-    q_max_s = n
-    q_cu_seqlens = torch.arange(
-        0, (batch_size + 1) * n, step=n, dtype=torch.int32, device=q.device
-    )
-
-    # [B_flat, N, 2, H, C]
-    kv = torch.stack([k, v], dim=-3) 
-    kv_shape = kv.shape
-    
-    # [B_flat, N, 2 * H * C]
-    kv = kv.reshape(*kv.shape[:-3], -1) 
-    
-    kv_unpad, _, kv_cu_seqlens, kv_max_s, _ = unpad_input(kv, kv_mask)
-    kv_unpad = kv_unpad.reshape(-1, *kv_shape[-3:])
-   
-    out = flash_attn_varlen_kvpacked_func(
-        q,
-        kv_unpad,
-        q_cu_seqlens,
-        kv_cu_seqlens,
-        q_max_s,
-        kv_max_s,
-        dropout_p=0.,
-        softmax_scale=1.,  # q has been scaled already
-    )
-  
-    # [*, B, N, H, C]
-    out = out.reshape(*batch_dims, n, no_heads, c) 
-
-    out = out.to(dtype=dtype)
-
-    return out
 
 
 @torch.jit.ignore

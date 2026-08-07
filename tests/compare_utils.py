@@ -35,11 +35,6 @@ def skip_unless_cuda():
     return unittest.skipUnless(torch.cuda.is_available(), "Requires a CUDA device")
 
 
-def skip_unless_flash_attn_installed():
-    fa_is_installed = importlib.util.find_spec("flash_attn") is not None
-    return unittest.skipUnless(fa_is_installed, "Requires Flash Attention")
-
-
 def alphafold_is_installed():
     return importlib.util.find_spec("alphafold") is not None
 

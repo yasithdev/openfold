@@ -150,7 +150,6 @@ class AlphaFold(nn.Module):
                 use_deepspeed_evo_attention=self.globals.use_deepspeed_evo_attention,
                 use_cuequivariance_attention=self.globals.use_cuequivariance_attention,
                 use_cuequivariance_multiplicative_update=self.globals.use_cuequivariance_multiplicative_update,
-                use_lma=self.globals.use_lma,
                 inplace_safe=inplace_safe,
                 _mask_trans=self.config._mask_trans
             )
@@ -176,7 +175,6 @@ class AlphaFold(nn.Module):
                 use_deepspeed_evo_attention=self.globals.use_deepspeed_evo_attention,
                 use_cuequivariance_attention=self.globals.use_cuequivariance_attention,
                 use_cuequivariance_multiplicative_update=self.globals.use_cuequivariance_multiplicative_update,
-                use_lma=self.globals.use_lma,
                 inplace_safe=inplace_safe,
                 _mask_trans=self.config._mask_trans
             )
@@ -389,7 +387,6 @@ class AlphaFold(nn.Module):
                     use_deepspeed_evo_attention=self.globals.use_deepspeed_evo_attention,
                     use_cuequivariance_attention=self.globals.use_cuequivariance_attention,
                     use_cuequivariance_multiplicative_update=self.globals.use_cuequivariance_multiplicative_update,
-                    use_lma=self.globals.use_lma,
                     pair_mask=pair_mask.to(dtype=m.dtype),
                     _mask_trans=self.config._mask_trans,
                 )
@@ -404,7 +401,6 @@ class AlphaFold(nn.Module):
                     use_deepspeed_evo_attention=self.globals.use_deepspeed_evo_attention,
                     use_cuequivariance_attention=self.globals.use_cuequivariance_attention,
                     use_cuequivariance_multiplicative_update=self.globals.use_cuequivariance_multiplicative_update,
-                    use_lma=self.globals.use_lma,
                     pair_mask=pair_mask.to(dtype=m.dtype),
                     inplace_safe=inplace_safe,
                     _mask_trans=self.config._mask_trans,
@@ -425,7 +421,6 @@ class AlphaFold(nn.Module):
                 use_deepspeed_evo_attention=self.globals.use_deepspeed_evo_attention,
                 use_cuequivariance_attention=self.globals.use_cuequivariance_attention,
                 use_cuequivariance_multiplicative_update=self.globals.use_cuequivariance_multiplicative_update,
-                use_lma=self.globals.use_lma,
                 _mask_trans=self.config._mask_trans,
             )
 
@@ -440,8 +435,6 @@ class AlphaFold(nn.Module):
                 use_deepspeed_evo_attention=self.globals.use_deepspeed_evo_attention,
                 use_cuequivariance_attention=self.globals.use_cuequivariance_attention,
                 use_cuequivariance_multiplicative_update=self.globals.use_cuequivariance_multiplicative_update,
-                use_lma=self.globals.use_lma,
-                use_flash=self.globals.use_flash,
                 inplace_safe=inplace_safe,
                 _mask_trans=self.config._mask_trans,
             )

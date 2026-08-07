@@ -12,11 +12,9 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-from functools import reduce
 import importlib
 import math
 import sys
-from operator import mul
 
 import torch
 import torch.nn as nn
@@ -36,7 +34,6 @@ from openfold.utils.feats import (
     frames_and_literature_positions_to_atom14_pos,
     torsion_angles_to_frames,
 )
-from openfold.utils.kernel.attention_core import load_attn_core_inplace_cuda
 from openfold.utils.precision_utils import is_fp16_enabled
 from openfold.utils.rigid_utils import Rotation, Rigid
 from openfold.utils.tensor_utils import (
@@ -437,12 +434,7 @@ class InvariantPointAttention(nn.Module):
             a += pt_att
             del pt_att
             a += square_mask.unsqueeze(-3)
-            # in-place softmax
-            load_attn_core_inplace_cuda().forward_(
-                a,
-                reduce(mul, a.shape[:-1]),
-                a.shape[-1],
-            )
+            a = self.softmax(a)
         else:
             a = a + pt_att
             a = a + square_mask.unsqueeze(-3)

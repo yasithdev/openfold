@@ -65,8 +65,6 @@ def instrument_with_trt_compile(model, config):
         "use_deepspeed_evo_attention": None,
         "use_cuequivariance_attention": None,
         "use_cuequivariance_multiplicative_update": None,
-        "use_lma": None,
-        "use_flash": None,
         "inplace_safe": None,
         "_mask_trans": None,
     }
@@ -144,7 +142,6 @@ def instrument_with_trt_compile(model, config):
 
     """
     msa_dynamic_shapes = copy.deepcopy(evoformer_dynamic_shapes)
-    msa_dynamic_shapes.pop("use_flash")
 
     msa_compile_args = copy.deepcopy(evoformer_compile_args)
     msa_compile_args["export_args"]["dynamic_shapes"] = msa_dynamic_shapes

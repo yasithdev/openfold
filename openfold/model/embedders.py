@@ -661,7 +661,6 @@ class TemplateEmbedder(nn.Module):
         use_deepspeed_evo_attention=False,
         use_cuequivariance_attention: bool = False,
         use_cuequivariance_multiplicative_update: bool = False,
-        use_lma=False,
         inplace_safe=False
     ):
         # Embed the templates one at a time (with a poor man's vmap)
@@ -714,7 +713,6 @@ class TemplateEmbedder(nn.Module):
             use_deepspeed_evo_attention=use_deepspeed_evo_attention,
             use_cuequivariance_attention=use_cuequivariance_attention,
             use_cuequivariance_multiplicative_update=use_cuequivariance_multiplicative_update,
-            use_lma=use_lma,
             inplace_safe=inplace_safe,
             _mask_trans=_mask_trans,
         )
@@ -725,7 +723,6 @@ class TemplateEmbedder(nn.Module):
             t,
             z,
             template_mask=batch["template_mask"].to(dtype=z.dtype),
-            use_lma=use_lma,
         )
 
         t_mask = torch.sum(batch["template_mask"], dim=-1) > 0
@@ -903,7 +900,6 @@ class TemplateEmbedderMultimer(nn.Module):
         use_deepspeed_evo_attention=False,
         use_cuequivariance_attention: bool = False,
         use_cuequivariance_multiplicative_update: bool = False,
-        use_lma=False,
         inplace_safe=False
     ):
         template_embeds = []
@@ -980,7 +976,6 @@ class TemplateEmbedderMultimer(nn.Module):
             use_deepspeed_evo_attention=use_deepspeed_evo_attention,
             use_cuequivariance_attention=use_cuequivariance_attention,
             use_cuequivariance_multiplicative_update=use_cuequivariance_multiplicative_update,
-            use_lma=use_lma,
             inplace_safe=inplace_safe,
             _mask_trans=_mask_trans,
         )

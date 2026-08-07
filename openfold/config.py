@@ -45,13 +45,7 @@ def enforce_config_constraints(config):
             "model.template.offload_templates"
         ),
         (
-            "globals.use_lma",
-            "globals.use_flash",
-            "globals.use_deepspeed_evo_attention"
-        ),
-        (
-            "globals.use_lma",
-            "globals.use_flash",
+            "globals.use_deepspeed_evo_attention",
             "globals.use_cuequivariance_attention",
         ),
     ]
@@ -65,7 +59,6 @@ def enforce_config_constraints(config):
     # one config runs on a GPU cluster and a laptop alike.
     deepspeed_is_installed = importlib.util.find_spec("deepspeed") is not None
     available = {
-        "use_flash": importlib.util.find_spec("flash_attn") is not None,
         "use_deepspeed_evo_attention": deepspeed_is_installed and importlib.util.find_spec(
             "deepspeed.ops.deepspeed4science") is not None,
         "use_cuequivariance_attention": cueq_installed,
@@ -272,9 +265,7 @@ def model_config(
     if long_sequence_inference:
         assert(not train)
         c.globals.offload_inference = True
-        # Default to DeepSpeed memory-efficient attention kernel unless use_lma is explicitly set
-        c.globals.use_deepspeed_evo_attention = True if not c.globals.use_lma else False
-        c.globals.use_flash = False
+        c.globals.use_deepspeed_evo_attention = True
         c.model.template.offload_inference = True
         c.model.template.template_pair_stack.tune_chunk_size = False
         c.model.extra_msa.extra_msa_stack.tune_chunk_size = False
@@ -292,7 +283,6 @@ def model_config(
     if train:
         c.globals.blocks_per_ckpt = 1
         c.globals.chunk_size = None
-        c.globals.use_lma = False
         c.globals.offload_inference = False
         c.model.template.average_templates = False
         c.model.template.offload_templates = False
@@ -521,16 +511,9 @@ config = mlc.ConfigDict(
         "globals": {
             "blocks_per_ckpt": blocks_per_ckpt,
             "chunk_size": chunk_size,
-            # Use DeepSpeed memory-efficient attention kernel. Mutually
-            # exclusive with use_lma and use_flash.
+            # Attention defaults to torch's scaled_dot_product_attention.
+            # Mutually exclusive with use_cuequivariance_attention.
             "use_deepspeed_evo_attention": False,
-            # Use Staats & Rabe's low-memory attention algorithm. Mutually
-            # exclusive with use_deepspeed_evo_attention and use_flash.
-            "use_lma": False,
-            # Use FlashAttention in selected modules. Mutually exclusive with 
-            # use_deepspeed_evo_attention and use_lma. Doesn't work that well
-            # on long sequences (>1000 residues).
-            "use_flash": False,
             # Use cuEquivariance kernels for accelerated triangle attention and
             # triangle multiplicative update operations. Requires CUDA and 
             # cuequivariance_torch package.
