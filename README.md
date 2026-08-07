@@ -7,6 +7,8 @@ A faithful but trainable PyTorch reproduction of DeepMind's
 [AlphaFold 2](https://github.com/deepmind/alphafold).
 
 # Documentation
+[RUNNING.md](RUNNING.md) is a task-oriented guide to folding a sequence and running both training phases end to end.
+
 See our new home for docs at [openfold.readthedocs.io](https://openfold.readthedocs.io/en/latest/), with instructions for installation and model inference/training.
 
 Much of the content from this page may be found [here.](https://github.com/aqlaboratory/openfold/blob/main/docs/source/original_readme.md)
