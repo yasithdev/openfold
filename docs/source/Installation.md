@@ -13,7 +13,9 @@ Linux and macOS from `pixi.toml`. CUDA 12 is required for GPU use.
 ### Installation:
 1. Clone the repository, e.g. `git clone https://github.com/aqlaboratory/openfold.git`
 1. From the `openfold` repo, install an environment:
-    - GPU (Linux): `pixi install -e cuda`, then prefix commands with `pixi run -e cuda`
+    - GPU (Linux): `pixi install -e cuda`, then prefix commands with `pixi run -e cuda`.
+      On a login node with no GPU, prefix the install with `CONDA_OVERRIDE_CUDA=12`
+      so the solver can see a CUDA runtime it cannot detect locally.
     - CPU/MPS (macOS, or Linux without a GPU): `pixi install`, then `pixi run`
 1. Fetch folding resources and test data: `pixi run resources`
 1. Download parameters. We recommend using a destination as `openfold/resources` as our unittests will look for the weights there.

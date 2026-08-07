@@ -268,7 +268,16 @@ def relax_protein(config, model_device, unrelaxed_protein, output_directory, out
         device_no = model_device.split(":")[-1]
         os.environ["CUDA_VISIBLE_DEVICES"] = device_no
     # the struct_str will contain either a PDB-format or a ModelCIF format string
-    struct_str, _, _ = amber_relaxer.process(prot=unrelaxed_protein, cif_output=cif_output)
+    try:
+        struct_str, _, _ = amber_relaxer.process(prot=unrelaxed_protein, cif_output=cif_output)
+    except ValueError:
+        # GPU minimisation is the flaky one; retry on CPU rather than discard a
+        # prediction that has already been computed.
+        if not amber_relaxer._use_gpu:
+            raise
+        logger.warning("GPU relaxation failed; retrying on CPU.")
+        amber_relaxer = relax.AmberRelaxation(use_gpu=False, **config.relax)
+        struct_str, _, _ = amber_relaxer.process(prot=unrelaxed_protein, cif_output=cif_output)
     os.environ["CUDA_VISIBLE_DEVICES"] = visible_devices
     relaxation_time = time.perf_counter() - t
 
