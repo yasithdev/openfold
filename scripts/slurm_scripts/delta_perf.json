@@ -1,0 +1,4 @@
+{
+  "globals.use_deepspeed_evo_attention": true,
+  "data.data_module.data_loaders.num_workers": 12
+}
