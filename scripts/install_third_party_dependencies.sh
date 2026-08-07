@@ -12,7 +12,9 @@ ln -sf "$PWD/openfold/resources/stereo_chemical_props.txt" tests/test_data/alpha
 # Decompress test data
 gunzip -c tests/test_data/sample_feats.pickle.gz > tests/test_data/sample_feats.pickle
 
-pip install --no-build-isolation .
+# Under pixi the package is already installed (editable) from the manifest;
+# reinstalling here would shadow it with a copy.
+python -c "import openfold" 2>/dev/null || pip install --no-build-isolation .
 
 # The DeepSpeed Evoformer attention kernel needs CUTLASS to build; it is CUDA-only.
 if [[ "$(uname)" != "Darwin" ]]; then
