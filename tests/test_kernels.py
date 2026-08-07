@@ -41,10 +41,14 @@ class TestAttentionCore(unittest.TestCase):
 
                 out_repro = attention_core(q, k, v, mask_bias, None)
                 out_gt = _attention(q, k, v, [mask_bias])
-
-                self.assertTrue(
-                    torch.max(torch.abs(out_repro - out_gt)) < consts.eps
+                out_sdpa = torch.nn.functional.scaled_dot_product_attention(
+                    q, k, v, attn_mask=mask_bias, scale=1.0
                 )
+
+                for out in (out_repro, out_sdpa):
+                    self.assertTrue(
+                        torch.max(torch.abs(out - out_gt)) < consts.eps
+                    )
 
     def test_attention_core_backward(self):
         for device in available_devices():

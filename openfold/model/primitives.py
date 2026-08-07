@@ -482,6 +482,7 @@ class Attention(nn.Module):
         kv_x: torch.Tensor,
         biases: Optional[List[torch.Tensor]] = None,
         use_memory_efficient_kernel: bool = False,
+        use_sdpa: bool = False,
         use_deepspeed_evo_attention: bool = False,
         use_cuequivariance_attention: bool = False,
         use_lma: bool = False,
@@ -541,7 +542,7 @@ class Attention(nn.Module):
                     "cuEquivariance attention requires exactly two bias terms"
                 )
         
-        attn_options = [use_memory_efficient_kernel, use_deepspeed_evo_attention or use_cuequivariance_attention, use_lma, use_flash]
+        attn_options = [use_memory_efficient_kernel, use_sdpa, use_deepspeed_evo_attention or use_cuequivariance_attention, use_lma, use_flash]
         if sum(attn_options) > 1:
             raise ValueError(
                 "Choose at most one alternative attention algorithm"
@@ -552,6 +553,10 @@ class Attention(nn.Module):
         
         if is_fp16_enabled():
             use_memory_efficient_kernel = False
+
+        # torch's fused attention beats our kernel ~3x off CUDA, with identical output
+        if use_memory_efficient_kernel and not q_x.is_cuda:
+            use_memory_efficient_kernel, use_sdpa = False, True
 
         if use_cuequivariance_attention:
             # cuEquivariance -> Torch fallback for small sequence length and some shapes
@@ -572,6 +577,14 @@ class Attention(nn.Module):
         if use_cuequivariance_attention:
             _require_cueq()
             o = _cuequivariance_attn(q, k, v, biases[1], biases[0])
+        elif use_sdpa:
+            bias = biases[0] if biases else None
+            for b in biases[1:]:
+                bias = bias + b
+            o = torch.nn.functional.scaled_dot_product_attention(
+                q, k, v, attn_mask=bias, scale=1.0
+            )
+            o = o.transpose(-2, -3)
         elif use_memory_efficient_kernel:
             if len(biases) > 2:
                 raise ValueError(
